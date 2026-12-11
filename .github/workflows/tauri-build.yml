@@ -64,6 +64,7 @@ jobs:
         id: package
         shell: pwsh
         run: |
+          $env:PATH = "C:\Program Files (x86)\NSIS;$env:PATH"
           $version = "${{ steps.version.outputs.value }}"
           $installer = "TaskManager_${version}_x64-setup.exe"
           & makensis "/DVERSION=$version" "/DROOT=$PWD" "/DOUT_FILE=$PWD\$installer" "native\packaging\windows.nsi"
