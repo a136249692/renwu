@@ -339,6 +339,8 @@ mod tests {
         let x: i64 = c2.query_row("SELECT x FROM t", [], |r| r.get(0)).unwrap();
         assert_eq!(x, 42);
         assert!(dest.join(IMAGES_DIR).join("sub.png").exists());
+        // Windows 下打开的数据库文件不允许删除，先关闭连接再清理临时目录。
+        drop(c2);
 
         fs::remove_dir_all(&tmp).unwrap();
     }
