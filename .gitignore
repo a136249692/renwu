@@ -1,7 +1,7 @@
 node_modules/
+/target
+native/target/
 dist/
-src-tauri/target/
-src-tauri/gen/schemas/
 dl/
 .DS_Store
 Thumbs.db

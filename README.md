@@ -1,195 +1,119 @@
-# 玻光画布 · Task Manager
+# 玻光画布（Task Manager）
 
-一款**玻璃拟态风**的桌面任务管理应用。基于 **Tauri 2 + Vite + 原生 JS**，无框架依赖、体积小、启动快。
-桌面端数据存本地 SQLite，浏览器预览时自动降级到 localStorage，两种模式无缝兼容。
+一款本地桌面任务管理应用。当前默认版本使用 **Rust + eframe/egui** 实现原生 GUI，不依赖 JavaScript、HTML、WebView 或浏览器运行时。
 
-<div align="center">
+## 核心功能
 
-![Version](https://img.shields.io/badge/version-1.0.27-blue)
-![Tauri](https://img.shields.io/badge/Tauri-2.5-orange)
-![Vite](https://img.shields.io/badge/Vite-6.3-purple)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
-![License](https://img.shields.io/badge/license-MIT-green)
+### 任务与速记
 
-</div>
+- 任务夹新建、重命名、删除、默认任务夹和顺序管理。
+- 待完成、待确认、已完成三阶段，支持按钮和拖拽切换。
+- 自由画布、靠左对齐、位置持久化、编辑历史和日历日期。
+- 多行粘贴拆分、跨任务夹移动、完成区排序和滚动位置恢复。
+- 独立速记夹、标题与正文、搜索、画布/列表视图及跨类型转换。
 
----
+### 思维导图
 
-## ✨ 核心特性
+- 多导图管理、节点多行编辑、拖拽、四向端口连线和删除。
+- 多选、分组、解散、网格整理、缩放、平移和适应画布。
+- 节点图片、多图灯箱、缩略图切换、复制/剪切/粘贴。
+- 带文字和图片的完整思维块复制，统一节点字号。
 
-### 📋 任务画布
+### 图片墙
 
-- **三段式布局**：已完成 / 待确认 / 待完成 三个分区，用两条分界线隔开，视觉一眼可辨。
-- **拖拽操作**：卡片可直接拖到任意区域；拖入已完成区会自动切换完成态；拖入待确认区则进入 review 态。
-- **靠左对齐开关**：待完成区支持「从上到下靠左对齐」一键重排；对齐偏好跨标签切换持久生效。
-- **放大编辑**：双击卡片进入「放大编辑」态，编辑完成后再退出，位置自动恢复。
-- **便签墙**：右上角「速记夹」是独立的便利贴画布，支持自由摆放、任意缩放，与主任务流互不干扰。
+- 图片夹管理、上传、拖入、剪贴板导入、自由摆放和缩放。
+- 多选、六向对齐、横向/纵向整理、分组和大组容器。
+- PNG 组合与快照拆分，保留原始图片、标题、位置和层级。
+- 分组放映、跨组切换、缩放和平移。
+- 图片夹笔记自动保存，兼容旧版加粗、斜体、下划线和列表格式。
+- 图片墙与思维导图之间的应用内图片复制和剪切。
 
-### 🧠 思维模式
+### 数据与更新
 
-独立的思维导图画布，支持中心节点 + 分支扩展；切走再切回不影响任务区状态。
+- SQLite 本地持久化，沿用既有 `com.taskmanager.app` 数据目录。
+- 数据库、图片和配置完整 ZIP 备份；恢复后立即重新加载，无需重启。
+- 自动检查更新，下载后强制进行 minisign 签名校验。
+- `GLASS_CANVAS_DATA_DIR` 可指定独立数据目录，便于测试或便携运行。
 
-### 🎨 图片墙
+## 构建与运行
 
-- 图片上传、分组、组合（Ctrl+M 合成一张 PNG）、拆分（Ctrl+Z）；
-- 批量对齐工具：左右上下 / 水平垂直居中；
-- 选中态显示工具栏（不选中时默认收起，避免遮挡内容）；
-- 图片数据独立存储，与任务数据完全解耦。
-
-### 🔁 数据与可靠性
-
-- **桌面端**：Tauri IPC → Rust SQLite 持久化，跨会话不丢数据。
-- **浏览器预览**：自动降级到 localStorage，无需后端也能体验。
-- **降级容错**：IPC 挂掉时前端累计失败次数分级告警（1 / 10 / 50 次阈值），恢复后自动把降级期写入 localStorage 的孤儿数据回灌到 SQLite。
-- **自动更新**：集成 Tauri Updater + rsign/minisign 签名校验，密钥轮换见 [RELEASE_GUIDE.md](./RELEASE_GUIDE.md)。
-
----
-
-## 🚀 快速开始
-
-### 环境要求
-
-- **Node.js 20+**
-- **Rust stable**（仅桌面构建需要；浏览器预览可跳过）
-- Windows / macOS / Linux
-
-### 安装 & 开发
+要求 Rust stable；crate 声明的最低版本为 Rust 1.85。Windows 使用 MSVC 工具链。
 
 ```bash
-# 1. 克隆仓库
-git clone https://github.com/a136249692/renwu.git
-cd renwu
+# 开发运行
+cargo run -p glass-canvas-native
 
-# 2. 安装依赖
-npm ci
+# 全量自动化测试
+cargo test --workspace --all-targets
 
-# 3. 浏览器预览（不需要 Rust 工具链）
+# 发布构建
+cargo build --release -p glass-canvas-native
+```
+
+也可使用 npm 脚本作为命令包装；这些命令仍然只启动 Rust 原生应用：
+
+```bash
 npm run dev
-
-# 4. 桌面端开发（需要 Rust 工具链）
-npm run tauri dev
-
-# 5. 桌面端打包
-npm run tauri build
+npm test
+npm run build
 ```
 
-### 运行测试
+Linux 需要 eframe/winit 使用的桌面库。Debian/Ubuntu 的无头测试环境至少需要 `xvfb`、`xdotool`、`libxkbcommon-x11-0` 和 `libxcb-xkb1`。
 
-测试都是无头 Node 脚本，无需启动浏览器：
+## 测试
+
+测试使用真实 SQLite、临时数据目录和 `egui_kittest` 控件树，覆盖任务、速记、思维导图、图片墙、设置、备份恢复、更新签名及跨模块剪贴板。
 
 ```bash
-# 单文件测试
-node test/*.test.mjs
+# 普通测试无需桌面环境
+cargo test --workspace --all-targets
 
-# 或者直接逐个跑
-for f in test/*.test.mjs; do node "$f"; done
+# 显式验收真实系统文字和图片剪贴板（Linux 示例）
+xvfb-run -a cargo test --test os_interactions -- --ignored --test-threads=1
 ```
 
-现有测试覆盖：滚动定位新块、tab 切换重布局、便利贴墙、对齐算法等回归点。
+操作系统的原生文件选择对话框由 `rfd` 提供；其文件读写和导入逻辑由独立测试覆盖。
 
----
+## 项目结构
 
-## 📁 项目结构
-
-```
+```text
 task-manager/
-├─ src/
-│  ├─ index.html       # 单页入口，三大 tab 布局
-│  ├─ main.js          # 任务画布核心：三段式布局、拖拽、SQLite/localStorage 适配
-│  ├─ mindmap.js       # 思维模式：tab 切换、导图渲染
-│  ├─ image-wall.js    # 图片墙：上传、组合、拆分、对齐
-│  └─ styles.css       # 玻璃拟态视觉
-├─ src-tauri/
-│  ├─ tauri.conf.json  # 应用配置（版本号、窗口、updater 公钥）
-│  ├─ Cargo.toml       # Rust 依赖
-│  └─ src/             # Rust IPC 端点：SQLite 存储层
-├─ test/               # 无头回归测试
-├─ .github/workflows/
-│  └─ tauri-build.yml  # Release CI：签名打包 + CNB 镜像
-├─ RELEASE_GUIDE.md    # 发版流程手册
-└─ package.json
+├─ Cargo.toml                 # Rust workspace
+├─ native/
+│  ├─ src/main.rs             # 原生窗口入口
+│  ├─ src/app.rs              # 应用外壳、设置、恢复和更新窗口
+│  ├─ src/tasks.rs            # 任务与速记
+│  ├─ src/mindmap.rs          # 思维导图
+│  ├─ src/images.rs           # 图片墙
+│  ├─ src/store.rs            # SQLite 与文件存储协调
+│  ├─ src/db.rs               # 数据库模型与迁移
+│  ├─ src/backup.rs           # ZIP 备份与恢复
+│  ├─ tests/                  # 真实控件级和系统交互验收
+│  └─ packaging/windows.nsi   # Windows 安装包
+└─ .github/workflows/         # 原生构建、签名与发布
 ```
 
----
+仓库只包含 Rust 原生实现，不再保留 Web 前端或 Tauri 外壳。
 
-## 🏗️ 架构
-
-```
-┌─────────────────────────────────────────────────┐
-│   浏览器渲染进程 (JS)                             │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐        │
-│  │ main.js  │ │ mindmap  │ │ img-wall │        │
-│  └────┬─────┘ └────┬─────┘ └────┬─────┘        │
-│       │            │            │                │
-│  ┌────▼────────────▼────────────▼────┐          │
-│  │  Tauri 适配层（detectTauri()）      │          │
-│  └────┬─────────────────────┬────────┘          │
-└───────┼─────────────────────┼────────────────────┘
-        │ invoke              │
-        ▼                     ▼
-   ┌─────────┐         ┌────────────┐
-   │ Rust    │         │ 浏览器      │
-   │ SQLite  │         │ localStorage│
-   └─────────┘         └────────────┘
-```
-
-关键设计：**同一份业务代码**通过 `detectTauri()` 判定运行环境，`invoke()` 失败自动降级到 localStorage，
-前端代码对存储介质零感知；IPC 挂掉后的孤儿数据在恢复时会通过 `migrateOrphansToSqlite()` 回灌。
-
----
-
-## 📦 发布 & 自动更新
-
-发版流程见 **[RELEASE_GUIDE.md](./RELEASE_GUIDE.md)**，最短路径：
-
-```bash
-# 升 3 处版本号（package.json / package-lock.json × 2 / tauri.conf.json）
-# 一条命令批量替换
-OLD=1.0.27 && NEW=1.0.28
-sed -i "s/${OLD}/${NEW}/g" package.json package-lock.json src-tauri/tauri.conf.json
-
-git add -A
-git commit -m "chore(release): v${NEW} - <说明>"
-git tag -a v${NEW} -m "v${NEW} - <说明>"
-git push origin main v${NEW}
-```
-
-CI 由 tag push 自动触发（`.github/workflows/tauri-build.yml`），会：
-
-1. 在 Windows 上构建 NSIS exe + WiX msi；
-2. 用 rsign/minisign 签名，生成 `latest.json` 供 Tauri Updater 拉取；
-3. 上传到 GitHub Release **和** CNB（`shiyishi-2026/surenwu`）镜像仓；
-4. 把 GitHub Release 的 `latest.json` 里的 URL 替换成 CNB 链接，方便国内用户高速下载。
-
-签名密钥已配置在 GitHub Secrets 中，无需本地签名。
-
----
-
-## ⌨️ 快捷键
+## 快捷键
 
 | 快捷键 | 作用 |
 |---|---|
-| `Ctrl+Q` | 新建便签（速记夹） |
-| `Ctrl+M` | 组合选中图片为一张 PNG |
-| `Ctrl+Z` | 拆分组合图片 |
-| `Ctrl+Shift+G` | 图片编组 |
-| `Ctrl+Shift+U` | 图片解散组 |
-| `双击卡片` | 放大编辑 |
-| `双击标题` | 重命名文件夹 / 应用 |
+| `Ctrl/Cmd+Q` | 新建速记 |
+| `Ctrl/Cmd+Enter` | 保存任务编辑 |
+| `Ctrl/Cmd+C` | 复制任务或选中图片 |
+| `Ctrl/Cmd+X` | 剪切选中图片 |
+| `Ctrl/Cmd+V` | 粘贴到当前画布或选中节点 |
+| `Ctrl/Cmd+Shift+C/V` | 复制/粘贴思维块 |
+| `Ctrl/Cmd+M` | 组合选中图片为 PNG |
+| `Ctrl/Cmd+Z` | 拆分组合图片 |
+| `Ctrl/Cmd+Shift+G/U` | 图片分组/解散 |
+| `Delete` | 删除选中内容 |
 
----
+## 发布
 
-## 🧩 技术栈
+推送 `vX.Y.Z` 标签会触发原生 Windows 构建、NSIS 安装包生成、minisign 签名、`latest.json` 更新清单以及 GitHub/CNB 发布。详细步骤见 [RELEASE_GUIDE.md](./RELEASE_GUIDE.md)。
 
-- **前端**：原生 HTML / CSS / JS（无框架、无构建产物压缩器额外依赖）
-- **构建**：[Vite 6](https://vitejs.dev/)
-- **桌面壳**：[Tauri 2](https://tauri.app/)
-- **持久化**：Rust SQLite（桌面端）/ Web Storage（浏览器兜底）
-- **自动更新**：Tauri Updater + rsign/minisign 签名
-- **CI**：GitHub Actions + CNB CodeNav 镜像
-
----
-
-## 📝 许可
+## 许可
 
 MIT License。

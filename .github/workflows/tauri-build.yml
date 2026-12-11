@@ -1,13 +1,13 @@
-name: Release
+name: Native Release
 
 on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag name (e.g. v1.0.6)'
+        description: 'Release tag name (e.g. v1.0.42)'
         required: true
       signing_key:
-        description: 'Tauri signing private key (base64)'
+        description: 'Minisign signing private key (base64)'
         required: false
   push:
     tags:
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   build-and-release:
-    name: Build & publish release
+    name: Build native Rust release
     runs-on: windows-latest
     outputs:
       tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
@@ -28,47 +28,100 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Install dependencies
-        run: npm ci
-        shell: bash
+      - name: Setup Node for updater signing
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
 
-      - name: Resolve version
+      - name: Resolve and verify version
         id: version
+        shell: pwsh
         run: |
-          TAG="${{ github.event.inputs.tag_name || github.ref_name }}"
-          echo "value=${TAG#v}" >> "$GITHUB_OUTPUT"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-        shell: bash
+          $tag = "${{ github.event.inputs.tag_name || github.ref_name }}"
+          $version = $tag.TrimStart('v')
+          $metadata = cargo metadata --no-deps --format-version 1 | ConvertFrom-Json
+          $package = $metadata.packages | Where-Object { $_.name -eq 'glass-canvas-native' }
+          if ($package.version -ne $version) {
+            throw "Tag version $version does not match native crate version $($package.version)"
+          }
+          "value=$version" >> $env:GITHUB_OUTPUT
 
-      - name: Build Tauri
-        uses: tauri-apps/tauri-action@v0
+      - name: Test native workspace
+        run: cargo test --workspace --all-targets
+
+      - name: Build native executable
+        run: cargo build --release -p glass-canvas-native
+
+      - name: Install NSIS
+        run: choco install nsis --no-progress --yes
+
+      - name: Build Windows installer
+        id: package
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.value }}"
+          $installer = "TaskManager_${version}_x64-setup.exe"
+          & makensis "/DVERSION=$version" "/DROOT=$PWD" "/DOUT_FILE=$PWD\$installer" "native\packaging\windows.nsi"
+          if ($LASTEXITCODE -ne 0) { throw "NSIS failed with exit code $LASTEXITCODE" }
+          "installer=$installer" >> $env:GITHUB_OUTPUT
+
+      - name: Sign installer
+        shell: bash
+        env:
+          INSTALLER: ${{ steps.package.outputs.installer }}
+          TAURI_PRIVATE_KEY: ${{ github.event.inputs.signing_key || secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          set -euo pipefail
+          test -n "$TAURI_PRIVATE_KEY"
+          npx --yes @tauri-apps/cli@2.5.0 signer sign "$INSTALLER"
+          test -s "$INSTALLER.sig"
+
+      - name: Generate updater manifest
+        id: manifest
+        shell: pwsh
+        env:
+          GH_REPO: a136249692/renwu
+        run: |
+          $tag = "${{ github.event.inputs.tag_name || github.ref_name }}"
+          $version = "${{ steps.version.outputs.value }}"
+          $installer = "${{ steps.package.outputs.installer }}"
+          $signature = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$installer.sig"))
+          $manifest = [ordered]@{
+            version = $version
+            notes = "Task Manager $tag - pure Rust native GUI"
+            pub_date = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{
+              "windows-x86_64" = @{
+                signature = $signature
+                url = "https://github.com/$env:GH_REPO/releases/download/$tag/$installer"
+              }
+            }
+          }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM latest.json
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event.inputs.signing_key || secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
-          projectPath: .
-          tagName: ${{ github.event.inputs.tag_name || github.ref_name }}
-          releaseName: ${{ github.event.inputs.tag_name || github.ref_name }}
-          releaseBody: "Task Manager ${{ github.event.inputs.tag_name || github.ref_name }} - Windows x64 installer with auto-update"
-          releaseDraft: false
+          tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
+          name: ${{ github.event.inputs.tag_name || github.ref_name }}
+          body: "Task Manager ${{ github.event.inputs.tag_name || github.ref_name }} - pure Rust native GUI with signed auto-update"
+          draft: false
           prerelease: false
-          includeUpdaterJson: true
-          updaterJsonPreferNsis: true
+          files: |
+            ${{ steps.package.outputs.installer }}
+            ${{ steps.package.outputs.installer }}.sig
+            latest.json
 
   upload-to-cnb:
-    name: Upload artifacts to CNB and mirror latest.json
+    name: Upload native artifacts to CNB and mirror latest.json
     runs-on: ubuntu-latest
     needs: build-and-release
     if: ${{ always() && needs.build-and-release.result == 'success' }}
@@ -82,24 +135,23 @@ jobs:
         env:
           TAG: ${{ needs.build-and-release.outputs.tag_name }}
           VER: ${{ needs.build-and-release.outputs.version }}
+        shell: bash
         run: |
           set -euo pipefail
           BASE="https://github.com/${GH_REPO}/releases/download/${TAG}"
           for f in \
             "latest.json" \
             "TaskManager_${VER}_x64-setup.exe" \
-            "TaskManager_${VER}_x64-setup.exe.sig" \
-            "TaskManager_${VER}_x64_en-US.msi" \
-            "TaskManager_${VER}_x64_en-US.msi.sig"; do
+            "TaskManager_${VER}_x64-setup.exe.sig"; do
             echo "Downloading ${f}"
             curl -fSL --retry 3 -o "$f" "${BASE}/${f}"
             test -s "$f"
           done
-        shell: bash
 
-      - name: Create CNB tag + release (REST API)
+      - name: Create CNB tag and release
         env:
           TAG: ${{ needs.build-and-release.outputs.tag_name }}
+        shell: bash
         run: |
           set -euo pipefail
           H1="Authorization: Bearer ${CNB_TOKEN}"
@@ -108,48 +160,38 @@ jobs:
           API="${CNB_API_ENDPOINT}"
           REPO="${CNB_REPO_SLUG}"
 
-          # 1. Ensure tag exists (idempotent). CNB requires the tag before a release can exist.
           code=$(curl -sS --http1.1 -X POST -H "$H1" -H "$H2" -H "$CT" \
             -o /tmp/tagresp -w "%{http_code}" \
             "${API}/${REPO}/-/git/tags" \
             -d "{\"name\":\"${TAG}\",\"target\":\"main\",\"message\":\"${TAG}\"}")
           echo "create tag ${TAG} -> HTTP ${code}"
-          if [ "${code}" == "201" ]; then
-            echo "tag created"
-          elif [ "${code}" == "200" ] || [ "${code}" == "204" ] || [ "${code}" == "409" ]; then
-            # 409 = tag 已存在（重跑/重复发布都会走到这里），属于幂等正常情况
-            echo "tag already exists (OK)"
-          else
-            echo "unexpected: $(head -c 300 /tmp/tagresp)"; exit 1
+          if [ "${code}" != "201" ] && [ "${code}" != "200" ] && [ "${code}" != "204" ] && [ "${code}" != "409" ]; then
+            head -c 300 /tmp/tagresp
+            exit 1
           fi
 
-          # 2. Ensure release exists for this tag (idempotent).
           code=$(curl -sS --http1.1 -X POST -H "$H1" -H "$H2" -H "$CT" \
             -o /tmp/rlresp -w "%{http_code}" \
             "${API}/${REPO}/-/releases" \
-            -d "{\"tag_name\":\"${TAG}\",\"name\":\"${TAG}\",\"body\":\"Task Manager ${TAG}\",\"draft\":false,\"prerelease\":false,\"make_latest\":\"true\",\"target_commitish\":\"main\"}")
+            -d "{\"tag_name\":\"${TAG}\",\"name\":\"${TAG}\",\"body\":\"Task Manager ${TAG} - Native Rust\",\"draft\":false,\"prerelease\":false,\"make_latest\":\"true\",\"target_commitish\":\"main\"}")
           echo "create release ${TAG} -> HTTP ${code}"
-          if [ "${code}" == "201" ]; then
-            echo "release created"
-          elif [ "${code}" == "409" ] || [ "${code}" == "400" ]; then
-            echo "release likely exists; will get by tag below."
-          else
-            echo "unexpected: $(head -c 300 /tmp/rlresp)"; exit 1
+          if [ "${code}" != "201" ] && [ "${code}" != "409" ] && [ "${code}" != "400" ]; then
+            head -c 300 /tmp/rlresp
+            exit 1
           fi
 
-          # 3. Get release id from tag.
           rid=$(curl -sS --http1.1 -H "$H1" -H "$H2" \
             "${API}/${REPO}/-/releases/tags/${TAG}" | \
             python3 -c "import sys,json;print(json.load(sys.stdin).get('id',''))" 2>/dev/null || true)
           echo "release_id=${rid}"
-          test -n "${rid}" || { echo "FAIL: cannot find CNB release for ${TAG}"; exit 1; }
+          test -n "${rid}"
           echo "CNB_RELEASE_ID=${rid}" >> "$GITHUB_ENV"
-        shell: bash
 
-      - name: Upload assets to CNB release (REST API)
+      - name: Upload assets to CNB release
         env:
           TAG: ${{ needs.build-and-release.outputs.tag_name }}
           VER: ${{ needs.build-and-release.outputs.version }}
+        shell: bash
         run: |
           set -euo pipefail
           H1="Authorization: Bearer ${CNB_TOKEN}"
@@ -161,96 +203,67 @@ jobs:
 
           upload_one() {
             local file="$1"
-            local size sz
+            local size sz resp upload_url verify_url ucode vcode
             sz=$(wc -c < "$file")
             echo "--- uploading ${file} (${sz} bytes) ---"
-            local resp upload_url verify_url
             resp=$(curl -sS --http1.1 -X POST -H "$H1" -H "$H2" -H "$CT" \
               "${API}/${REPO}/-/releases/${RID}/asset-upload-url" \
               -d "{\"asset_name\":\"${file}\",\"size\":${sz},\"overwrite\":true}")
             upload_url=$(echo "$resp" | python3 -c "import sys,json;print(json.load(sys.stdin).get('upload_url',''))" 2>/dev/null || true)
             verify_url=$(echo "$resp" | python3 -c "import sys,json;print(json.load(sys.stdin).get('verify_url',''))" 2>/dev/null || true)
-            test -n "${upload_url}" || { echo "FAIL: no upload_url from $(echo "$resp" | head -c 200)"; exit 1; }
-            local ucode
+            test -n "${upload_url}"
             ucode=$(curl -sS --http1.1 -X PUT -T "$file" -o /tmp/up -w "%{http_code}" "$upload_url")
-            [ "${ucode}" == "200" ] || { echo "FAIL: PUT ${file} HTTP ${ucode}"; exit 1; }
-            local vcode
+            [ "${ucode}" = "200" ]
             vcode=$(curl -sS --http1.1 -X POST -H "$H1" -H "$H2" -o /tmp/up -w "%{http_code}" "$verify_url")
-            [ "${vcode}" == "200" ] || [ "${vcode}" == "201" ] || { echo "FAIL: verify ${file} HTTP ${vcode}"; exit 1; }
-            echo "OK: ${file}"
+            [ "${vcode}" = "200" ] || [ "${vcode}" = "201" ]
           }
 
           for f in \
             "latest.json" \
             "TaskManager_${VER}_x64-setup.exe" \
-            "TaskManager_${VER}_x64-setup.exe.sig" \
-            "TaskManager_${VER}_x64_en-US.msi" \
-            "TaskManager_${VER}_x64_en-US.msi.sig"; do
+            "TaskManager_${VER}_x64-setup.exe.sig"; do
             upload_one "$f"
           done
-        shell: bash
 
-      - name: Verify CNB uploads (anonymous, follows redirect)
+      - name: Verify CNB uploads
         env:
           TAG: ${{ needs.build-and-release.outputs.tag_name }}
           VER: ${{ needs.build-and-release.outputs.version }}
+        shell: bash
         run: |
           set -euo pipefail
           CNB_BASE="https://cnb.cool/${CNB_REPO_SLUG}/-/releases/download/${TAG}"
           for f in \
             "latest.json" \
             "TaskManager_${VER}_x64-setup.exe" \
-            "TaskManager_${VER}_x64-setup.exe.sig" \
-            "TaskManager_${VER}_x64_en-US.msi" \
-            "TaskManager_${VER}_x64_en-US.msi.sig"; do
-            # NOTE: CNB returns 302 even when the underlying asset is missing (cache layer).
-            # So we follow redirects (-L) and require a non-empty body / final 200.
+            "TaskManager_${VER}_x64-setup.exe.sig"; do
             code=$(curl -sS --http1.1 -L -o /tmp/verify -w "%{http_code}" "${CNB_BASE}/${f}")
             sz=$(wc -c < /tmp/verify)
             echo "${f} -> final HTTP ${code} (${sz}B)"
             if [ "${code}" != "200" ] || [ "${sz}" = "0" ]; then
-              echo "Missing asset on CNB: ${f}"
               exit 1
             fi
           done
-        shell: bash
 
-      - name: Rewrite latest.json URLs to CNB and overwrite GitHub release asset
+      - name: Point updater manifest to CNB
         env:
           TAG: ${{ needs.build-and-release.outputs.tag_name }}
           GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           set -euo pipefail
           GH_BASE="https://github.com/${GH_REPO}/releases/download/${TAG}"
           CNB_BASE="https://cnb.cool/${CNB_REPO_SLUG}/-/releases/download/${TAG}"
-
-          echo "--- original (from tauri-action) ---"
-          cat latest.json
-          echo ""
-
-          echo "Rewriting GitHub URLs -> CNB URLs..."
           sed -i "s|${GH_BASE}|${CNB_BASE}|g" latest.json
-          echo "--- rewritten latest.json ---"
-          cat latest.json
-          echo ""
+          gh release upload "${TAG}" latest.json --repo "${GH_REPO}" --clobber
 
-          echo "Overwriting GitHub release asset latest.json..."
-          /usr/bin/gh release upload "${TAG}" latest.json --repo "${GH_REPO}" --clobber
-          echo "Done. GitHub release latest.json now points to CNB."
-
-          echo ""
-          echo "Verifying GitHub release latest.json (retry until CDN refreshes)..."
           ok=0
           for i in $(seq 1 12); do
             sleep 10
-            # 带时间戳查询参数绕过 CDN 缓存：否则刚覆写的 latest.json 会读到旧缓存，误报 FAIL
             if curl -fsSL -o verify.json "https://github.com/${GH_REPO}/releases/download/${TAG}/latest.json?cb=$(date +%s)-${i}" \
-               && grep -q "${CNB_BASE}" verify.json; then
+              && grep -q "${CNB_BASE}" verify.json; then
               ok=1
-              echo "OK: GitHub latest.json now references CNB (attempt ${i})"
               break
             fi
-            echo "attempt ${i}/12: CDN still serving old latest.json, retrying..."
           done
-          [ "${ok}" = "1" ] || { echo "FAIL: CNB URL not found in GitHub latest.json"; exit 1; }
-        shell: bash
+          [ "${ok}" = "1" ]
