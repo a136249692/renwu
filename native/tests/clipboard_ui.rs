@@ -46,7 +46,7 @@ fn image_wall_cut_pastes_into_mind_node_and_refreshes_source_view() {
     );
     assert!(source_path.exists());
 
-    harness.get_by_label("🧠 思维").click();
+    harness.get_by_label("💡 思维").click();
     harness.run();
     harness
         .get_by_label(&format!("思维节点 {}：目标节点", node.id))
@@ -100,7 +100,7 @@ fn mind_image_copy_pastes_into_image_wall_without_deleting_source() {
         .with_size(egui::Vec2::new(1400.0, 900.0))
         .build_state(|ctx, app| app.ui(ctx), app);
 
-    harness.get_by_label("🧠 思维").click();
+    harness.get_by_label("💡 思维").click();
     harness.run();
     harness
         .get_by_label(&format!("思维节点 {}：图片节点", node.id))

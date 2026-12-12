@@ -7,5 +7,6 @@ pub mod mindmap;
 pub mod prefs;
 pub mod store;
 pub mod tasks;
+pub mod theme;
 pub mod update;
 pub mod widgets;

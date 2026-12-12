@@ -181,9 +181,20 @@ impl MindState {
             ui.allocate_ui_with_layout(
                 Vec2::new(196.0, height),
                 egui::Layout::top_down(egui::Align::Min),
-                |ui| self.show_sidebar(ui, store, prefs, shared),
+                |ui| {
+                    egui::Frame::new()
+                        .fill(crate::theme::PANEL)
+                        .stroke(egui::Stroke::new(1.0, crate::theme::BORDER_SOFT))
+                        .corner_radius(12.0)
+                        .inner_margin(egui::Margin::symmetric(10, 10))
+                        .show(ui, |ui| {
+                            ui.set_width(172.0);
+                            ui.set_min_height(height - 24.0);
+                            self.show_sidebar(ui, store, prefs, shared);
+                        });
+                },
             );
-            ui.separator();
+            ui.add_space(10.0);
             ui.allocate_ui_with_layout(
                 Vec2::new(ui.available_width().max(120.0), height),
                 egui::Layout::top_down(egui::Align::Min),
@@ -360,7 +371,7 @@ impl MindState {
                         if response.double_clicked() {
                             rename = Some(map.id);
                         }
-                        if ui.small_button("✎").on_hover_text("重命名").clicked() {
+                        if ui.small_button("✏").on_hover_text("重命名").clicked() {
                             rename = Some(map.id);
                         }
                         if ui.small_button("×").on_hover_text("删除导图").clicked() {
@@ -715,7 +726,7 @@ impl MindState {
         });
         self.last_canvas = Some(canvas);
         let painter = ui.painter().with_clip_rect(canvas);
-        painter.rect_filled(canvas, 6.0, Color32::from_rgb(22, 27, 36));
+        painter.rect_filled(canvas, 8.0, crate::theme::CANVAS);
 
         if self.lightbox.is_none() {
             let scroll = ui.input(|input| {
@@ -767,9 +778,9 @@ impl MindState {
             curves.insert(edge.id, points);
             let selected = self.selected_edge == Some(edge.id);
             let color = if selected {
-                Color32::from_rgb(245, 174, 82)
+                crate::theme::WARN
             } else {
-                Color32::from_rgb(105, 139, 164)
+                Color32::from_rgb(76, 92, 116)
             };
             painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
                 points,
@@ -790,7 +801,7 @@ impl MindState {
                     [start, start + control, pointer - control, pointer],
                     false,
                     Color32::TRANSPARENT,
-                    Stroke::new(2.0, Color32::from_rgb(100, 195, 224)),
+                    Stroke::new(2.0, crate::theme::ACCENT),
                 ));
             }
         }
@@ -851,16 +862,19 @@ impl MindState {
             }
             let selected = self.selected.contains(&id);
             let fill = if selected {
-                Color32::from_rgb(48, 73, 91)
+                crate::theme::ACCENT_SOFT
+            } else if ui.rect_contains_pointer(rect) {
+                crate::theme::SURFACE_HOVER
             } else {
-                Color32::from_rgb(43, 50, 64)
+                crate::theme::SURFACE
             };
             let stroke = if selected {
-                Stroke::new(2.0, Color32::from_rgb(104, 190, 224))
+                Stroke::new(1.6, crate::theme::ACCENT)
             } else {
-                Stroke::new(1.0, Color32::from_rgb(77, 87, 103))
+                Stroke::new(1.0, crate::theme::BORDER)
             };
-            painter.rect(rect, 8.0, fill, stroke, StrokeKind::Inside);
+            crate::theme::paint_shadow(&painter, rect, 10.0);
+            painter.rect(rect, 10.0, fill, stroke, StrokeKind::Inside);
 
             let editing = self.editing.as_ref().is_some_and(|edit| edit.id == id);
             if editing {
@@ -910,7 +924,7 @@ impl MindState {
                 let galley = painter.layout(
                     node.content.clone(),
                     FontId::proportional(self.font_size as f32 * self.zoom),
-                    Color32::from_rgb(230, 234, 240),
+                    crate::theme::TEXT,
                     text_width * self.zoom,
                 );
                 painter.galley(
@@ -972,7 +986,7 @@ impl MindState {
                     ),
                     Vec2::splat(96.0 * self.zoom),
                 );
-                painter.rect_filled(cover, 5.0, Color32::from_rgb(25, 30, 39));
+                painter.rect_filled(cover, 6.0, crate::theme::SURFACE);
                 match self.texture_for(ui.ctx(), store, &image) {
                     Some(texture) => {
                         let fitted = fitted_image_rect(texture.size_vec2(), cover);
@@ -1032,7 +1046,7 @@ impl MindState {
                     ("下", Pos2::new(rect.center().x, rect.bottom())),
                     ("左", Pos2::new(rect.left(), rect.center().y)),
                 ] {
-                    painter.circle_filled(port, 4.5, Color32::from_rgb(104, 190, 224));
+                    painter.circle_filled(port, 4.5, crate::theme::ACCENT);
                     let response = ui.interact(
                         Rect::from_center_size(port, Vec2::splat(17.0)),
                         egui::Id::new(("mind-port", id, port.x.to_bits(), port.y.to_bits())),
@@ -1274,12 +1288,12 @@ impl MindState {
             painter.rect_filled(
                 rect,
                 10.0,
-                Color32::from_rgba_unmultiplied(83, 137, 164, 18),
+                Color32::from_rgba_unmultiplied(76, 122, 168, 22),
             );
             painter.rect_stroke(
                 rect,
-                10.0,
-                Stroke::new(1.2, Color32::from_rgb(75, 126, 151)),
+                12.0,
+                Stroke::new(1.2, crate::theme::ACCENT.gamma_multiply(0.5)),
                 StrokeKind::Inside,
             );
             painter.text(
@@ -1287,7 +1301,7 @@ impl MindState {
                 egui::Align2::LEFT_TOP,
                 format!("组 {}", index + 1),
                 FontId::proportional(11.0),
-                Color32::from_rgb(121, 171, 192),
+                crate::theme::ACCENT,
             );
         }
     }
@@ -1902,7 +1916,7 @@ impl MindState {
                 );
                 let (stage, response) = ui.allocate_exact_size(stage_size, Sense::click_and_drag());
                 let painter = ui.painter().with_clip_rect(stage);
-                painter.rect_filled(stage, 4.0, Color32::from_rgb(12, 14, 18));
+                painter.rect_filled(stage, 6.0, crate::theme::PANEL);
                 if response.dragged() {
                     lb.pan += response.drag_delta();
                 }

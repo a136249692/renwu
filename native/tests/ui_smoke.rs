@@ -21,7 +21,7 @@ fn native_window_switches_all_modes_and_opens_settings() {
     let mut harness = Harness::new_state(|ctx, app| app.ui(ctx), app);
     assert_eq!(harness.state().mode, AppMode::Tasks);
 
-    harness.get_by_label("🧠 思维").click();
+    harness.get_by_label("💡 思维").click();
     harness.run();
     assert_eq!(harness.state().mode, AppMode::Mind);
 
@@ -124,7 +124,7 @@ fn quick_note_saves_without_leaving_current_folder() {
 fn mindmap_create_rename_and_font_controls_use_real_database() {
     let (_tmp, app) = app();
     let mut harness = Harness::new_state(|ctx, app| app.ui(ctx), app);
-    harness.get_by_label("🧠 思维").click();
+    harness.get_by_label("💡 思维").click();
     harness.run();
     harness.get_by_label("＋ 新建思维导图").click();
     harness.run();

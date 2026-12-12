@@ -338,11 +338,22 @@ impl TasksState {
             ui.allocate_ui_with_layout(
                 Vec2::new(sidebar_width, available.y),
                 egui::Layout::top_down(egui::Align::Min),
-                |ui| self.show_sidebar(ui),
+                |ui| {
+                    egui::Frame::new()
+                        .fill(crate::theme::PANEL)
+                        .stroke(egui::Stroke::new(1.0, crate::theme::BORDER_SOFT))
+                        .corner_radius(12.0)
+                        .inner_margin(egui::Margin::symmetric(10, 10))
+                        .show(ui, |ui| {
+                            ui.set_width(sidebar_width - 24.0);
+                            ui.set_min_height(available.y - 24.0);
+                            self.show_sidebar(ui);
+                        });
+                },
             );
-            ui.separator();
+            ui.add_space(10.0);
             ui.allocate_ui_with_layout(
-                Vec2::new((available.x - sidebar_width - 12.0).max(280.0), available.y),
+                Vec2::new((available.x - sidebar_width - 22.0).max(280.0), available.y),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| self.show_current_folder(ui, store, prefs, shared),
             );
@@ -436,8 +447,15 @@ impl TasksState {
         ui.add_space(4.0);
         if ui
             .add(
-                egui::Button::new("＋ 新建任务夹")
-                    .min_size(Vec2::new(ui.available_width() - 8.0, 30.0)),
+                egui::Button::new(
+                    egui::RichText::new("＋ 新建任务夹")
+                        .size(13.0)
+                        .color(crate::theme::TEXT),
+                )
+                .fill(crate::theme::SURFACE)
+                .stroke(egui::Stroke::new(1.0, crate::theme::BORDER_SOFT))
+                .corner_radius(9.0)
+                .min_size(Vec2::new(ui.available_width() - 8.0, 32.0)),
             )
             .clicked()
         {
@@ -466,40 +484,16 @@ impl TasksState {
                     let selected = self.active_folder == Some(folder.id);
                     let pending = (folder.total - folder.completed).max(0);
                     let frame = egui::Frame::new()
-                        .fill(if selected {
-                            ui.visuals().selection.bg_fill.gamma_multiply(0.45)
-                        } else {
-                            Color32::TRANSPARENT
-                        })
-                        .corner_radius(5.0)
-                        .inner_margin(egui::Margin::symmetric(5, 4));
+                        .fill(crate::theme::row_fill(selected, false))
+                        .corner_radius(9.0)
+                        .inner_margin(egui::Margin::symmetric(8, 5));
                     frame.show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            if sticky {
-                                ui.label("🗒");
-                            } else {
-                                let index = normal_ids
-                                    .iter()
-                                    .position(|id| *id == folder.id)
-                                    .unwrap_or(0);
-                                if ui
-                                    .add_enabled(index > 0, egui::Button::new("↑").small())
-                                    .on_hover_text("上移任务夹")
-                                    .clicked()
-                                {
-                                    self.commands.push(Command::MoveFolder(folder.id, -1));
-                                }
-                                if ui
-                                    .add_enabled(
-                                        index + 1 < normal_ids.len(),
-                                        egui::Button::new("↓").small(),
-                                    )
-                                    .on_hover_text("下移任务夹")
-                                    .clicked()
-                                {
-                                    self.commands.push(Command::MoveFolder(folder.id, 1));
-                                }
-                            }
+                            ui.label(
+                                egui::RichText::new(if sticky { "📝" } else { "📋" })
+                                    .size(13.0)
+                                    .color(crate::theme::TEXT_FAINT),
+                            );
 
                             if self.renaming_folder == Some(folder.id) {
                                 let response = ui.add(
@@ -565,21 +559,6 @@ impl TasksState {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    if !sticky {
-                                        if ui
-                                            .small_button("×")
-                                            .on_hover_text("删除任务夹")
-                                            .clicked()
-                                        {
-                                            self.confirm_delete_folder = Some(folder.id);
-                                        }
-                                        if ui.small_button("✎").on_hover_text("重命名").clicked()
-                                        {
-                                            self.renaming_folder = Some(folder.id);
-                                            self.rename_buffer = folder.name.clone();
-                                            self.rename_focus = true;
-                                        }
-                                    }
                                     let star = if self.default_folder == Some(folder.id) {
                                         "★"
                                     } else {
@@ -600,6 +579,40 @@ impl TasksState {
                                 },
                             );
                         });
+                        if selected && !sticky {
+                            let index = normal_ids
+                                .iter()
+                                .position(|id| *id == folder.id)
+                                .unwrap_or(0);
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .add_enabled(index > 0, egui::Button::new("↑").small())
+                                    .on_hover_text("上移任务夹")
+                                    .clicked()
+                                {
+                                    self.commands.push(Command::MoveFolder(folder.id, -1));
+                                }
+                                if ui
+                                    .add_enabled(
+                                        index + 1 < normal_ids.len(),
+                                        egui::Button::new("↓").small(),
+                                    )
+                                    .on_hover_text("下移任务夹")
+                                    .clicked()
+                                {
+                                    self.commands.push(Command::MoveFolder(folder.id, 1));
+                                }
+                                if ui.small_button("✏").on_hover_text("重命名").clicked() {
+                                    self.renaming_folder = Some(folder.id);
+                                    self.rename_buffer = folder.name.clone();
+                                    self.rename_focus = true;
+                                }
+                                if ui.small_button("×").on_hover_text("删除任务夹").clicked()
+                                {
+                                    self.confirm_delete_folder = Some(folder.id);
+                                }
+                            });
+                        }
                     });
                     ui.add_space(2.0);
                 }
@@ -658,7 +671,12 @@ impl TasksState {
             .filter(|task| Stage::parse(&task.stage) == Stage::Done)
             .count();
         ui.horizontal_wrapped(|ui| {
-            ui.heading(&folder.name);
+            ui.heading(
+                egui::RichText::new(&folder.name)
+                    .size(21.0)
+                    .strong()
+                    .color(crate::theme::TEXT),
+            );
             ui.label(
                 egui::RichText::new(format!(
                     "待完成 {todo} · 待确认 {review} · 已完成 {done} · 共 {}",
@@ -741,7 +759,12 @@ impl TasksState {
             .filter(|task| sticky_matches(task, &query))
             .count();
         ui.horizontal_wrapped(|ui| {
-            ui.heading(&folder.name);
+            ui.heading(
+                egui::RichText::new(&folder.name)
+                    .size(21.0)
+                    .strong()
+                    .color(crate::theme::TEXT),
+            );
             if query.is_empty() {
                 ui.label(format!("{} 张便签", self.tasks.len()));
             } else {
@@ -762,7 +785,7 @@ impl TasksState {
                 self.sticky_query.clear();
             }
             if ui
-                .selectable_label(self.sticky_view == StickyView::Wall, "🗒 墙")
+                .selectable_label(self.sticky_view == StickyView::Wall, "📝 墙")
                 .clicked()
             {
                 self.sticky_view = StickyView::Wall;
@@ -798,8 +821,10 @@ impl TasksState {
             return;
         };
         egui::Frame::new()
-            .fill(ui.visuals().faint_bg_color)
-            .inner_margin(egui::Margin::symmetric(6, 4))
+            .fill(crate::theme::SURFACE)
+            .stroke(egui::Stroke::new(1.0, crate::theme::BORDER_SOFT))
+            .corner_radius(10.0)
+            .inner_margin(egui::Margin::symmetric(10, 6))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new("已选择 1 项").strong());
@@ -1047,21 +1072,27 @@ impl TasksState {
         let stage = Stage::parse(&task.stage);
         let selected = self.selected_task == Some(id);
         let fill = match stage {
-            Stage::Done => Color32::from_rgb(37, 65, 53),
-            Stage::Review => Color32::from_rgb(75, 62, 36),
-            Stage::Todo if selected => ui.visuals().selection.bg_fill.gamma_multiply(0.65),
-            Stage::Todo => Color32::from_rgb(43, 49, 62),
+            Stage::Done => crate::theme::SUCCESS_SOFT,
+            Stage::Review => crate::theme::WARN_SOFT,
+            Stage::Todo if selected => crate::theme::ACCENT_SOFT,
+            Stage::Todo => crate::theme::SURFACE,
+        };
+        let fill = if !selected && ui.rect_contains_pointer(rect) {
+            fill.gamma_multiply(1.18)
+        } else {
+            fill
         };
         let stroke = if selected {
-            ui.visuals().selection.stroke
+            egui::Stroke::new(1.5, crate::theme::ACCENT)
         } else {
-            Stroke::new(1.0, Color32::from_gray(85))
+            egui::Stroke::new(1.0, crate::theme::BORDER_SOFT)
         };
-        painter.rect(rect, 7.0, fill, stroke, StrokeKind::Inside);
+        crate::theme::paint_shadow(painter, rect, 12.0);
+        painter.rect(rect, 12.0, fill, stroke, StrokeKind::Inside);
         let text_color = if stage == Stage::Done {
-            Color32::from_gray(190)
+            crate::theme::TEXT_MUTED
         } else {
-            ui.visuals().text_color()
+            crate::theme::TEXT
         };
         let galley = ui.fonts(|fonts| {
             fonts.layout(
@@ -1086,7 +1117,7 @@ impl TasksState {
             egui::Align2::LEFT_TOP,
             meta,
             FontId::proportional(11.0),
-            ui.visuals().weak_text_color(),
+            crate::theme::TEXT_FAINT,
         );
 
         let button_y = rect.bottom() - 27.0;
@@ -1095,7 +1126,18 @@ impl TasksState {
                 Pos2::new(rect.left() + 8.0, button_y),
                 Vec2::new(76.0, 22.0),
             ),
-            egui::Button::new(stage.action()).small(),
+            egui::Button::new(
+                egui::RichText::new(stage.action())
+                    .size(12.0)
+                    .color(crate::theme::TEXT),
+            )
+            .fill(match stage {
+                Stage::Done => Color32::from_rgb(30, 64, 52),
+                Stage::Review => Color32::from_rgb(64, 50, 27),
+                Stage::Todo => Color32::from_rgb(36, 47, 64),
+            })
+            .stroke(egui::Stroke::NONE)
+            .corner_radius(7.0),
         );
         if stage_button
             .on_hover_text(format!("点击切换到{}", stage.next().label()))
@@ -1109,7 +1151,7 @@ impl TasksState {
                     Pos2::new(rect.right() - 94.0, button_y),
                     Vec2::new(25.0, 22.0),
                 ),
-                egui::Button::new("✎").small(),
+                egui::Button::new("✏").small(),
             )
             .on_hover_text("编辑")
             .clicked()
@@ -1426,11 +1468,11 @@ impl TasksState {
         let frame = egui::Frame::new()
             .fill(fill)
             .stroke(if self.selected_task == Some(task.id) {
-                ui.visuals().selection.stroke
+                egui::Stroke::new(1.5, crate::theme::ACCENT)
             } else {
-                Stroke::new(1.0, Color32::from_gray(85))
+                egui::Stroke::new(1.0, crate::theme::BORDER_SOFT)
             })
-            .corner_radius(7.0)
+            .corner_radius(10.0)
             .inner_margin(egui::Margin::same(10));
         let card = frame.show(ui, |ui| {
             ui.set_width(width);
@@ -1467,7 +1509,7 @@ impl TasksState {
                     if delete_button.clicked() {
                         self.confirm_delete_task = Some(task.id);
                     }
-                    if ui.small_button("✎").on_hover_text("编辑正文").clicked() {
+                    if ui.small_button("✏").on_hover_text("编辑正文").clicked() {
                         self.commands.push(Command::EditTask(task.id, false));
                     }
                     let position = all_order.iter().position(|id| *id == task.id).unwrap_or(0);
@@ -3091,7 +3133,7 @@ fn normal_card_size(ui: &egui::Ui, task: &Task) -> Vec2 {
 }
 
 fn paint_divider(
-    ui: &egui::Ui,
+    _ui: &egui::Ui,
     painter: &egui::Painter,
     left: f32,
     right: f32,
@@ -3100,14 +3142,14 @@ fn paint_divider(
 ) {
     painter.line_segment(
         [Pos2::new(left + 12.0, y), Pos2::new(right - 12.0, y)],
-        Stroke::new(1.0, Color32::from_gray(105)),
+        Stroke::new(1.0, crate::theme::BORDER),
     );
     painter.text(
-        Pos2::new(left + 20.0, y - 5.0),
+        Pos2::new(left + 20.0, y - 6.0),
         egui::Align2::LEFT_BOTTOM,
         label,
-        FontId::proportional(12.0),
-        ui.visuals().weak_text_color(),
+        FontId::proportional(11.5),
+        crate::theme::TEXT_FAINT,
     );
 }
 

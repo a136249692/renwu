@@ -3,6 +3,7 @@ use crate::mindmap::MindState;
 use crate::prefs::Preferences;
 use crate::store::Store;
 use crate::tasks::TasksState;
+use crate::theme;
 use crate::update::UpdateState;
 use crate::widgets::{confirm_dialog, ImageClipboard, Toast};
 use eframe::egui;
@@ -48,7 +49,7 @@ pub struct NativeApp {
 impl NativeApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         install_cjk_fonts(&cc.egui_ctx);
-        cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        crate::theme::apply(&cc.egui_ctx);
         let store = Store::open().expect("无法初始化本地 SQLite 数据库");
         let mut app = Self::with_store(store);
         if app.prefs.get_bool("glassCanvas.update.auto", true) {
@@ -104,10 +105,20 @@ impl NativeApp {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
-                ui.set_width(430.0);
+                ui.set_width(440.0);
+                ui.add_space(4.0);
+                ui.label(
+                    egui::RichText::new("外观")
+                        .size(12.0)
+                        .color(theme::TEXT_FAINT)
+                        .strong(),
+                );
                 ui.horizontal(|ui| {
                     ui.label("应用标题");
-                    let response = ui.text_edit_singleline(&mut self.title_draft);
+                    let response = ui.add_sized(
+                        [220.0, 26.0],
+                        egui::TextEdit::singleline(&mut self.title_draft),
+                    );
                     if response.changed() {
                         let title = self.title_draft.trim().chars().take(20).collect::<String>();
                         if !title.is_empty() {
@@ -138,9 +149,21 @@ impl NativeApp {
                         &serde_json::json!({ "cardActions": card_actions }),
                     );
                 }
+                ui.add_space(6.0);
                 ui.separator();
-                ui.label(format!("数据目录：{}", self.store.data_dir.display()));
-                if ui.button("打开数据目录").clicked() {
+                ui.add_space(2.0);
+                ui.label(
+                    egui::RichText::new("数据与备份")
+                        .size(12.0)
+                        .color(theme::TEXT_FAINT)
+                        .strong(),
+                );
+                ui.label(
+                    egui::RichText::new(format!("数据目录：{}", self.store.data_dir.display()))
+                        .size(12.5)
+                        .color(theme::TEXT_MUTED),
+                );
+                if ui.add(theme::soft_button("打开数据目录")).clicked() {
                     if let Err(e) = self.store.open_data_dir() {
                         self.ui.error(format!("打开失败：{e}"));
                     }
@@ -289,6 +312,7 @@ impl eframe::App for NativeApp {
 
 impl NativeApp {
     pub fn ui(&mut self, ctx: &Context) {
+        crate::theme::ensure_applied(ctx);
         let title = format!(
             "{} · 任务管理",
             self.prefs.get_string("glassCanvas.appTitle", "玻光画布")
@@ -300,37 +324,75 @@ impl NativeApp {
         if ctx.input(|i| i.key_pressed(egui::Key::Q) && i.modifiers.command) {
             self.tasks.open_quick_note();
         }
-        egui::TopBottomPanel::top("app-top").show(ctx, |ui| {
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.heading(self.prefs.get_string("glassCanvas.appTitle", "玻光画布"));
-                ui.separator();
-                ui.selectable_value(&mut self.mode, AppMode::Tasks, "📋 任务");
-                ui.selectable_value(&mut self.mode, AppMode::Mind, "🧠 思维");
-                ui.selectable_value(&mut self.mode, AppMode::Images, "🎨 图片");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("⚙ 设置").clicked() {
-                        self.ui.settings_open = true;
+        egui::TopBottomPanel::top("app-top")
+            .frame(
+                egui::Frame::NONE
+                    .fill(theme::PANEL)
+                    .inner_margin(egui::Margin::symmetric(20, 12)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    let (dot, _) =
+                        ui.allocate_exact_size(egui::Vec2::splat(9.0), egui::Sense::hover());
+                    ui.painter().circle_filled(dot.center(), 4.5, theme::ACCENT);
+                    ui.add_space(2.0);
+                    ui.label(
+                        egui::RichText::new(
+                            self.prefs.get_string("glassCanvas.appTitle", "玻光画布"),
+                        )
+                        .size(16.5)
+                        .strong()
+                        .color(theme::TEXT),
+                    );
+                    ui.add_space(16.0);
+                    for (mode, label, hint) in [
+                        (AppMode::Tasks, "📋 任务", "任务与速记"),
+                        (AppMode::Mind, "💡 思维", "思维导图"),
+                        (AppMode::Images, "🎨 图片", "图片墙"),
+                    ] {
+                        if ui
+                            .add(theme::tab_button(label, self.mode == mode))
+                            .on_hover_text(hint)
+                            .clicked()
+                        {
+                            self.mode = mode;
+                        }
                     }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add(theme::soft_button("⚙ 设置"))
+                            .on_hover_text("设置、备份与更新")
+                            .clicked()
+                        {
+                            self.ui.settings_open = true;
+                        }
+                    });
                 });
+                theme::panel_underline(ui);
             });
-            ui.add_space(8.0);
-        });
         if self.mode == AppMode::Images && self.ui.images_dirty {
             self.images = ImagesState::new(&self.store, &self.prefs);
             self.ui.images_dirty = false;
         }
-        egui::CentralPanel::default().show(ctx, |ui| match self.mode {
-            AppMode::Tasks => self
-                .tasks
-                .show(ui, &mut self.store, &mut self.prefs, &mut self.ui),
-            AppMode::Mind => self
-                .mind
-                .show(ui, &mut self.store, &mut self.prefs, &mut self.ui),
-            AppMode::Images => self
-                .images
-                .show(ui, &mut self.store, &mut self.prefs, &mut self.ui),
-        });
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(theme::BG))
+            .show(ctx, |ui| {
+                theme::paint_backdrop(ui);
+                match self.mode {
+                    AppMode::Tasks => {
+                        self.tasks
+                            .show(ui, &mut self.store, &mut self.prefs, &mut self.ui)
+                    }
+                    AppMode::Mind => {
+                        self.mind
+                            .show(ui, &mut self.store, &mut self.prefs, &mut self.ui)
+                    }
+                    AppMode::Images => {
+                        self.images
+                            .show(ui, &mut self.store, &mut self.prefs, &mut self.ui)
+                    }
+                }
+            });
         self.settings(ctx);
         self.restore(ctx);
         self.update_window(ctx);
@@ -371,7 +433,7 @@ fn install_cjk_fonts(ctx: &Context) {
         .families
         .entry(FontFamily::Proportional)
         .or_default()
-        .insert(0, "cjk".into());
+        .push("cjk".into());
     fonts
         .families
         .entry(FontFamily::Monospace)

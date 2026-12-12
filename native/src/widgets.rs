@@ -45,14 +45,28 @@ impl Toast {
             .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -24.0])
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
-                egui::Frame::popup(ui.style())
-                    .fill(if self.error {
-                        Color32::from_rgb(120, 45, 48)
-                    } else {
-                        Color32::from_rgb(32, 82, 67)
-                    })
+                let (fill, border) = if self.error {
+                    (
+                        Color32::from_rgb(58, 28, 30),
+                        crate::theme::DANGER.gamma_multiply(0.65),
+                    )
+                } else {
+                    (
+                        Color32::from_rgb(22, 45, 39),
+                        crate::theme::SUCCESS.gamma_multiply(0.55),
+                    )
+                };
+                egui::Frame::new()
+                    .fill(fill)
+                    .stroke(egui::Stroke::new(1.0, border))
+                    .corner_radius(10.0)
+                    .inner_margin(egui::Margin::symmetric(14, 9))
                     .show(ui, |ui| {
-                        ui.label(self.message.clone());
+                        ui.label(
+                            egui::RichText::new(self.message.clone())
+                                .size(13.5)
+                                .color(crate::theme::TEXT),
+                        );
                     });
             });
     }

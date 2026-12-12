@@ -32,7 +32,7 @@ fn mind_ui(store: Store) -> Harness<'static, NativeApp> {
         .with_step_dt(0.01)
         .with_max_steps(16)
         .build_state(|ctx, app: &mut NativeApp| app.ui(ctx), app);
-    harness.get_by_label("🧠 思维").click();
+    harness.get_by_label("💡 思维").click();
     harness.run();
     harness
 }
