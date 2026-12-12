@@ -185,7 +185,8 @@ impl MindState {
                     egui::Frame::new()
                         .fill(crate::theme::PANEL)
                         .stroke(egui::Stroke::new(1.0, crate::theme::BORDER_SOFT))
-                        .corner_radius(12.0)
+                        .corner_radius(16.0)
+                        .shadow(crate::theme::panel_shadow())
                         .inner_margin(egui::Margin::symmetric(10, 10))
                         .show(ui, |ui| {
                             ui.set_width(172.0);
@@ -780,7 +781,7 @@ impl MindState {
             let color = if selected {
                 crate::theme::WARN
             } else {
-                Color32::from_rgb(76, 92, 116)
+                Color32::from_rgb(158, 168, 182)
             };
             painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
                 points,
@@ -1285,15 +1286,11 @@ impl MindState {
                 },
             )
             .expand2(Vec2::new(12.0, 14.0) * self.zoom);
-            painter.rect_filled(
-                rect,
-                10.0,
-                Color32::from_rgba_unmultiplied(76, 122, 168, 22),
-            );
+            painter.rect_filled(rect, 10.0, Color32::from_rgba_unmultiplied(0, 113, 227, 14));
             painter.rect_stroke(
                 rect,
                 12.0,
-                Stroke::new(1.2, crate::theme::ACCENT.gamma_multiply(0.5)),
+                Stroke::new(1.2, crate::theme::ACCENT.gamma_multiply(0.35)),
                 StrokeKind::Inside,
             );
             painter.text(

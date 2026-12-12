@@ -342,7 +342,8 @@ impl TasksState {
                     egui::Frame::new()
                         .fill(crate::theme::PANEL)
                         .stroke(egui::Stroke::new(1.0, crate::theme::BORDER_SOFT))
-                        .corner_radius(12.0)
+                        .corner_radius(16.0)
+                        .shadow(crate::theme::panel_shadow())
                         .inner_margin(egui::Margin::symmetric(10, 10))
                         .show(ui, |ui| {
                             ui.set_width(sidebar_width - 24.0);
@@ -633,12 +634,16 @@ impl TasksState {
             return;
         };
         let sticky = is_sticky_folder(&folder);
-        ui.add_space(2.0);
-        if sticky {
-            self.show_sticky_header(ui, &folder);
-        } else {
-            self.show_normal_header(ui, &folder, prefs, shared);
-        }
+        egui::Frame::new()
+            .fill(crate::theme::PANEL)
+            .inner_margin(egui::Margin::symmetric(14, 8))
+            .show(ui, |ui| {
+                if sticky {
+                    self.show_sticky_header(ui, &folder);
+                } else {
+                    self.show_normal_header(ui, &folder, prefs, shared);
+                }
+            });
         ui.separator();
         self.show_selection_toolbar(ui);
         if sticky {
@@ -785,14 +790,14 @@ impl TasksState {
                 self.sticky_query.clear();
             }
             if ui
-                .selectable_label(self.sticky_view == StickyView::Wall, "📝 墙")
+                .selectable_label(self.sticky_view == StickyView::Wall, "墙")
                 .clicked()
             {
                 self.sticky_view = StickyView::Wall;
                 self.commands.push(Command::SaveQuickNoteView);
             }
             if ui
-                .selectable_label(self.sticky_view == StickyView::List, "☰ 列表")
+                .selectable_label(self.sticky_view == StickyView::List, "≡ 列表")
                 .clicked()
             {
                 self.sticky_view = StickyView::List;
@@ -1072,13 +1077,11 @@ impl TasksState {
         let stage = Stage::parse(&task.stage);
         let selected = self.selected_task == Some(id);
         let fill = match stage {
-            Stage::Done => crate::theme::SUCCESS_SOFT,
             Stage::Review => crate::theme::WARN_SOFT,
-            Stage::Todo if selected => crate::theme::ACCENT_SOFT,
-            Stage::Todo => crate::theme::SURFACE,
+            _ => crate::theme::SURFACE,
         };
         let fill = if !selected && ui.rect_contains_pointer(rect) {
-            fill.gamma_multiply(1.18)
+            crate::theme::SURFACE_HOVER
         } else {
             fill
         };
@@ -1091,6 +1094,8 @@ impl TasksState {
         painter.rect(rect, 12.0, fill, stroke, StrokeKind::Inside);
         let text_color = if stage == Stage::Done {
             crate::theme::TEXT_MUTED
+        } else if stage == Stage::Review {
+            Color32::from_rgb(92, 78, 44)
         } else {
             crate::theme::TEXT
         };
@@ -1121,24 +1126,34 @@ impl TasksState {
         );
 
         let button_y = rect.bottom() - 27.0;
-        let stage_button = ui.put(
-            Rect::from_min_size(
-                Pos2::new(rect.left() + 8.0, button_y),
-                Vec2::new(76.0, 22.0),
-            ),
-            egui::Button::new(
-                egui::RichText::new(stage.action())
-                    .size(12.0)
-                    .color(crate::theme::TEXT),
-            )
-            .fill(match stage {
-                Stage::Done => Color32::from_rgb(30, 64, 52),
-                Stage::Review => Color32::from_rgb(64, 50, 27),
-                Stage::Todo => Color32::from_rgb(36, 47, 64),
-            })
-            .stroke(egui::Stroke::NONE)
-            .corner_radius(7.0),
-        );
+        let stage_button =
+            ui.put(
+                Rect::from_min_size(
+                    Pos2::new(rect.left() + 8.0, button_y),
+                    Vec2::new(76.0, 22.0),
+                ),
+                egui::Button::new(egui::RichText::new(stage.action()).size(12.0).color(
+                    match stage {
+                        Stage::Done => Color32::from_rgb(27, 127, 58),
+                        Stage::Review => Color32::from_rgb(138, 100, 0),
+                        Stage::Todo => crate::theme::ACCENT,
+                    },
+                ))
+                .fill(match stage {
+                    Stage::Done => Color32::from_rgb(232, 247, 236),
+                    Stage::Review => Color32::from_rgb(255, 238, 199),
+                    Stage::Todo => crate::theme::ACCENT_SOFT,
+                })
+                .stroke(egui::Stroke::new(
+                    1.0,
+                    match stage {
+                        Stage::Done => Color32::from_rgb(52, 199, 89).gamma_multiply(0.35),
+                        Stage::Review => Color32::from_rgb(240, 185, 58).gamma_multiply(0.55),
+                        Stage::Todo => crate::theme::ACCENT.gamma_multiply(0.30),
+                    },
+                ))
+                .corner_radius(7.0),
+            );
         if stage_button
             .on_hover_text(format!("点击切换到{}", stage.next().label()))
             .clicked()
@@ -1451,12 +1466,12 @@ impl TasksState {
         all_order: &[i64],
     ) {
         const COLORS: [(u8, u8, u8); 6] = [
-            (112, 103, 55),
-            (116, 79, 57),
-            (52, 96, 70),
-            (51, 78, 108),
-            (84, 65, 108),
-            (108, 65, 82),
+            (255, 249, 196),
+            (255, 224, 224),
+            (223, 246, 221),
+            (219, 234, 254),
+            (237, 227, 255),
+            (255, 231, 214),
         ];
         let parsed = parse_sticky_content(&task.content);
         let fill = if wall {
@@ -1475,61 +1490,64 @@ impl TasksState {
             .corner_radius(10.0)
             .inner_margin(egui::Margin::same(10));
         let card = frame.show(ui, |ui| {
-            ui.set_width(width);
-            if !parsed.title.is_empty() {
-                ui.add(
-                    egui::Label::new(egui::RichText::new(&parsed.title).strong().size(16.0)).wrap(),
-                );
-                ui.add_space(5.0);
-            }
-            if !parsed.body.is_empty() {
-                ui.add(egui::Label::new(&parsed.body).wrap());
-            }
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(format_time(task.created_at))
-                        .small()
-                        .weak(),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let delete_button = ui.small_button("×").on_hover_text("删除便签");
-                    delete_button.widget_info(|| {
-                        let name = if parsed.title.is_empty() {
-                            &parsed.body
-                        } else {
-                            &parsed.title
-                        };
-                        egui::WidgetInfo::labeled(
-                            egui::WidgetType::Button,
-                            true,
-                            format!("删除速记：{name}"),
-                        )
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                if !parsed.title.is_empty() {
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(&parsed.title).strong().size(16.0))
+                            .wrap(),
+                    );
+                    ui.add_space(5.0);
+                }
+                if !parsed.body.is_empty() {
+                    ui.add(egui::Label::new(&parsed.body).wrap());
+                }
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(format_time(task.created_at))
+                            .small()
+                            .weak(),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let delete_button = ui.small_button("×").on_hover_text("删除便签");
+                        delete_button.widget_info(|| {
+                            let name = if parsed.title.is_empty() {
+                                &parsed.body
+                            } else {
+                                &parsed.title
+                            };
+                            egui::WidgetInfo::labeled(
+                                egui::WidgetType::Button,
+                                true,
+                                format!("删除速记：{name}"),
+                            )
+                        });
+                        if delete_button.clicked() {
+                            self.confirm_delete_task = Some(task.id);
+                        }
+                        if ui.small_button("✏").on_hover_text("编辑正文").clicked() {
+                            self.commands.push(Command::EditTask(task.id, false));
+                        }
+                        let position = all_order.iter().position(|id| *id == task.id).unwrap_or(0);
+                        if ui
+                            .add_enabled(
+                                position + 1 < all_order.len(),
+                                egui::Button::new("↓").small(),
+                            )
+                            .on_hover_text("后移")
+                            .clicked()
+                        {
+                            self.commands.push(Command::MoveSticky(task.id, 1));
+                        }
+                        if ui
+                            .add_enabled(position > 0, egui::Button::new("↑").small())
+                            .on_hover_text("前移")
+                            .clicked()
+                        {
+                            self.commands.push(Command::MoveSticky(task.id, -1));
+                        }
                     });
-                    if delete_button.clicked() {
-                        self.confirm_delete_task = Some(task.id);
-                    }
-                    if ui.small_button("✏").on_hover_text("编辑正文").clicked() {
-                        self.commands.push(Command::EditTask(task.id, false));
-                    }
-                    let position = all_order.iter().position(|id| *id == task.id).unwrap_or(0);
-                    if ui
-                        .add_enabled(
-                            position + 1 < all_order.len(),
-                            egui::Button::new("↓").small(),
-                        )
-                        .on_hover_text("后移")
-                        .clicked()
-                    {
-                        self.commands.push(Command::MoveSticky(task.id, 1));
-                    }
-                    if ui
-                        .add_enabled(position > 0, egui::Button::new("↑").small())
-                        .on_hover_text("前移")
-                        .clicked()
-                    {
-                        self.commands.push(Command::MoveSticky(task.id, -1));
-                    }
                 });
             });
         });

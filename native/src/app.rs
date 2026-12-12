@@ -344,20 +344,29 @@ impl NativeApp {
                         .strong()
                         .color(theme::TEXT),
                     );
-                    ui.add_space(16.0);
-                    for (mode, label, hint) in [
-                        (AppMode::Tasks, "📋 任务", "任务与速记"),
-                        (AppMode::Mind, "💡 思维", "思维导图"),
-                        (AppMode::Images, "🎨 图片", "图片墙"),
-                    ] {
-                        if ui
-                            .add(theme::tab_button(label, self.mode == mode))
-                            .on_hover_text(hint)
-                            .clicked()
-                        {
-                            self.mode = mode;
-                        }
-                    }
+                    ui.add_space(14.0);
+                    egui::Frame::new()
+                        .fill(egui::Color32::from_rgba_unmultiplied(28, 31, 38, 14))
+                        .corner_radius(11.0)
+                        .inner_margin(egui::Margin::same(3))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 2.0;
+                                for (mode, label, hint) in [
+                                    (AppMode::Tasks, "📋 任务", "任务与速记"),
+                                    (AppMode::Mind, "💡 思维", "思维导图"),
+                                    (AppMode::Images, "🎨 图片", "图片墙"),
+                                ] {
+                                    if ui
+                                        .add(theme::tab_button(label, self.mode == mode))
+                                        .on_hover_text(hint)
+                                        .clicked()
+                                    {
+                                        self.mode = mode;
+                                    }
+                                }
+                            });
+                        });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add(theme::soft_button("⚙ 设置"))

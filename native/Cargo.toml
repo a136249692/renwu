@@ -1,6 +1,6 @@
 [package]
 name = "glass-canvas-native"
-version = "1.0.44"
+version = "1.0.45"
 edition = "2021"
 rust-version = "1.85"
 description = "玻光画布：纯 Rust 原生任务、思维导图与图片画布"

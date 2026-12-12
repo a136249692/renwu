@@ -212,7 +212,7 @@ fn sticky_create_search_view_and_delete_use_real_widgets_and_storage() {
     assert!(harness.query_by_label("新增速记").is_none());
     assert!(harness.query_by_label("1 / 3 张便签").is_some());
 
-    harness.get_by_label("☰ 列表").click();
+    harness.get_by_label("≡ 列表").click();
     harness.run();
     assert_eq!(
         disk_prefs(&tmp).get_string("glassCanvas.stickyViewMode", "wall"),

@@ -302,7 +302,8 @@ impl ImagesState {
                     egui::Frame::new()
                         .fill(crate::theme::PANEL)
                         .stroke(egui::Stroke::new(1.0, crate::theme::BORDER_SOFT))
-                        .corner_radius(12.0)
+                        .corner_radius(16.0)
+                        .shadow(crate::theme::panel_shadow())
                         .inner_margin(egui::Margin::symmetric(10, 8))
                         .show(ui, |ui| {
                             ui.set_width(166.0);
@@ -677,7 +678,7 @@ impl ImagesState {
         while x < rect.right() {
             painter.line_segment(
                 [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
-                Stroke::new(1.0, Color32::from_gray(30)),
+                Stroke::new(1.0, Color32::from_black_alpha(12)),
             );
             x += spacing;
         }
@@ -685,7 +686,7 @@ impl ImagesState {
         while y < rect.bottom() {
             painter.line_segment(
                 [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
-                Stroke::new(1.0, Color32::from_gray(30)),
+                Stroke::new(1.0, Color32::from_black_alpha(12)),
             );
             y += spacing;
         }
@@ -843,6 +844,10 @@ impl ImagesState {
                 Pos2::new(card_rect.left(), image_rect.bottom()),
                 Vec2::new(card_rect.width(), caption_h),
             );
+            ui.painter().line_segment(
+                [caption.left_top(), caption.right_top()],
+                egui::Stroke::new(1.0, crate::theme::BORDER_SOFT),
+            );
             if self.title_edit == Some(item.id) {
                 let edit = ui.put(
                     caption,
@@ -872,7 +877,7 @@ impl ImagesState {
                     Align2::LEFT_CENTER,
                     title,
                     FontId::proportional(12.0),
-                    Color32::LIGHT_GRAY,
+                    Color32::from_rgb(90, 90, 96),
                 );
             }
             let top_rect = egui::Rect::from_min_size(
@@ -939,11 +944,11 @@ impl ImagesState {
             let min = widgets::world_to_screen(canvas.min, self.pan, self.zoom, bg.x, bg.y);
             let rect = egui::Rect::from_min_size(min, Vec2::new(bg.w, bg.h) * self.zoom);
             ui.painter()
-                .rect_filled(rect, 10.0, Color32::from_rgba_unmultiplied(34, 54, 82, 130));
+                .rect_filled(rect, 12.0, Color32::from_rgba_unmultiplied(0, 113, 227, 16));
             ui.painter().rect_stroke(
                 rect,
-                10.0,
-                Stroke::new(1.5, crate::theme::ACCENT.gamma_multiply(0.6)),
+                12.0,
+                Stroke::new(1.2, crate::theme::ACCENT.gamma_multiply(0.35)),
                 egui::StrokeKind::Outside,
             );
             for (group_index, gid) in bg.group_ids.iter().enumerate() {
@@ -969,7 +974,7 @@ impl ImagesState {
                     ui.painter().rect_stroke(
                         sub_rect,
                         4.0,
-                        Stroke::new(1.0, Color32::from_gray(100)),
+                        Stroke::new(1.0, crate::theme::BORDER),
                         egui::StrokeKind::Inside,
                     );
                     ui.painter().text(
@@ -977,7 +982,7 @@ impl ImagesState {
                         Align2::LEFT_TOP,
                         format!("组 {} · {} 张", group_index + 1, members.len()),
                         FontId::proportional(11.0),
-                        Color32::LIGHT_GRAY,
+                        crate::theme::TEXT_FAINT,
                     );
                     if ui
                         .interact(sub_rect, Id::new(("image-subgroup", gid)), Sense::click())
@@ -1805,119 +1810,122 @@ impl ImagesState {
             .fixed_pos(screen.min)
             .order(egui::Order::Foreground)
             .show(ui.ctx(), |ui| {
-                egui::Frame::NONE.fill(crate::theme::BG).show(ui, |ui| {
-                    ui.set_min_size(screen.size());
-                    ui.horizontal(|ui| {
-                        ui.add_space(12.0);
-                        ui.heading(format!(
-                            "组 {} / {} · 图片 {} / {}",
-                            slide.group_pos + 1,
-                            slide.chain.len(),
-                            slide.index + 1,
-                            slide.items.len()
-                        ));
-                        if ui
-                            .add_enabled(slide.index > 0, egui::Button::new("上一张"))
-                            .clicked()
-                        {
-                            slide.index -= 1;
-                            slide.zoom = 1.0;
-                            slide.pan = Vec2::ZERO;
-                        }
-                        if ui
-                            .add_enabled(
-                                slide.index + 1 < slide.items.len(),
-                                egui::Button::new("下一张"),
-                            )
-                            .clicked()
-                        {
-                            slide.index += 1;
-                            slide.zoom = 1.0;
-                            slide.pan = Vec2::ZERO;
-                        }
-                        if ui
-                            .add_enabled(slide.chain.len() > 1, egui::Button::new("上一组"))
-                            .clicked()
-                        {
-                            group_step = -1;
-                        }
-                        if ui
-                            .add_enabled(slide.chain.len() > 1, egui::Button::new("下一组"))
-                            .clicked()
-                        {
-                            group_step = 1;
-                        }
-                        if ui.button("−").clicked() {
-                            slide.zoom = (slide.zoom / 1.2).max(1.0);
-                        }
-                        ui.label(format!("{:.0}%", slide.zoom * 100.0));
-                        if ui.button("+").clicked() {
-                            slide.zoom = (slide.zoom * 1.2).min(8.0);
-                        }
-                        if ui.button("复位").clicked() {
-                            slide.zoom = 1.0;
-                            slide.pan = Vec2::ZERO;
-                        }
-                        if ui.button("关闭").clicked() {
-                            close = true;
-                        }
-                    });
-                    ui.separator();
-                    let stage = egui::Rect::from_min_size(
-                        ui.cursor().min + Vec2::new(10.0, 4.0),
-                        Vec2::new(screen.width() - 20.0, screen.height() - 130.0),
-                    );
-                    ui.allocate_rect(stage, Sense::hover());
-                    let item = slide.items[slide.index].clone();
-                    if let Some(texture) = self.texture_for(ui, &item, shared) {
-                        let available = stage.size() * 0.92;
-                        let size = texture.size_vec2();
-                        let scale = (available.x / size.x).min(available.y / size.y).min(1.0);
-                        let base = size * scale.max(0.01);
-                        let image_rect = egui::Rect::from_center_size(
-                            stage.center() + slide.pan,
-                            base * slide.zoom,
+                egui::Frame::NONE
+                    .fill(Color32::from_black_alpha(235))
+                    .show(ui, |ui| {
+                        ui.set_min_size(screen.size());
+                        ui.horizontal(|ui| {
+                            ui.add_space(12.0);
+                            ui.heading(format!(
+                                "组 {} / {} · 图片 {} / {}",
+                                slide.group_pos + 1,
+                                slide.chain.len(),
+                                slide.index + 1,
+                                slide.items.len()
+                            ));
+                            if ui
+                                .add_enabled(slide.index > 0, egui::Button::new("上一张"))
+                                .clicked()
+                            {
+                                slide.index -= 1;
+                                slide.zoom = 1.0;
+                                slide.pan = Vec2::ZERO;
+                            }
+                            if ui
+                                .add_enabled(
+                                    slide.index + 1 < slide.items.len(),
+                                    egui::Button::new("下一张"),
+                                )
+                                .clicked()
+                            {
+                                slide.index += 1;
+                                slide.zoom = 1.0;
+                                slide.pan = Vec2::ZERO;
+                            }
+                            if ui
+                                .add_enabled(slide.chain.len() > 1, egui::Button::new("上一组"))
+                                .clicked()
+                            {
+                                group_step = -1;
+                            }
+                            if ui
+                                .add_enabled(slide.chain.len() > 1, egui::Button::new("下一组"))
+                                .clicked()
+                            {
+                                group_step = 1;
+                            }
+                            if ui.button("−").clicked() {
+                                slide.zoom = (slide.zoom / 1.2).max(1.0);
+                            }
+                            ui.label(format!("{:.0}%", slide.zoom * 100.0));
+                            if ui.button("+").clicked() {
+                                slide.zoom = (slide.zoom * 1.2).min(8.0);
+                            }
+                            if ui.button("复位").clicked() {
+                                slide.zoom = 1.0;
+                                slide.pan = Vec2::ZERO;
+                            }
+                            if ui.button("关闭").clicked() {
+                                close = true;
+                            }
+                        });
+                        ui.separator();
+                        let stage = egui::Rect::from_min_size(
+                            ui.cursor().min + Vec2::new(10.0, 4.0),
+                            Vec2::new(screen.width() - 20.0, screen.height() - 130.0),
                         );
-                        ui.painter().image(
-                            texture.id(),
-                            image_rect,
-                            egui::Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                            Color32::WHITE,
-                        );
-                        let response =
-                            ui.interact(image_rect, Id::new("slide-image"), Sense::drag());
-                        if response.dragged() && slide.zoom > 1.0 {
-                            slide.pan += response.drag_delta();
-                        }
-                        if stage.contains(ui.input(|i| i.pointer.hover_pos()).unwrap_or(Pos2::ZERO))
-                        {
-                            let scroll = ui.input(|i| i.raw_scroll_delta.y);
-                            if scroll.abs() > 0.01 {
-                                let old = slide.zoom;
-                                let new = (old * (scroll * 0.0015).exp()).clamp(1.0, 8.0);
-                                let pointer = ui
-                                    .input(|i| i.pointer.hover_pos())
-                                    .unwrap_or(stage.center());
-                                let rel = pointer - stage.center();
-                                slide.pan = rel - (rel - slide.pan) * (new / old);
-                                slide.zoom = new;
+                        ui.allocate_rect(stage, Sense::hover());
+                        let item = slide.items[slide.index].clone();
+                        if let Some(texture) = self.texture_for(ui, &item, shared) {
+                            let available = stage.size() * 0.92;
+                            let size = texture.size_vec2();
+                            let scale = (available.x / size.x).min(available.y / size.y).min(1.0);
+                            let base = size * scale.max(0.01);
+                            let image_rect = egui::Rect::from_center_size(
+                                stage.center() + slide.pan,
+                                base * slide.zoom,
+                            );
+                            ui.painter().image(
+                                texture.id(),
+                                image_rect,
+                                egui::Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                Color32::WHITE,
+                            );
+                            let response =
+                                ui.interact(image_rect, Id::new("slide-image"), Sense::drag());
+                            if response.dragged() && slide.zoom > 1.0 {
+                                slide.pan += response.drag_delta();
+                            }
+                            if stage
+                                .contains(ui.input(|i| i.pointer.hover_pos()).unwrap_or(Pos2::ZERO))
+                            {
+                                let scroll = ui.input(|i| i.raw_scroll_delta.y);
+                                if scroll.abs() > 0.01 {
+                                    let old = slide.zoom;
+                                    let new = (old * (scroll * 0.0015).exp()).clamp(1.0, 8.0);
+                                    let pointer = ui
+                                        .input(|i| i.pointer.hover_pos())
+                                        .unwrap_or(stage.center());
+                                    let rel = pointer - stage.center();
+                                    slide.pan = rel - (rel - slide.pan) * (new / old);
+                                    slide.zoom = new;
+                                }
+                            }
+                            let max_pan = base * (slide.zoom - 1.0).max(0.0) * 0.5;
+                            slide.pan.x = slide.pan.x.clamp(-max_pan.x, max_pan.x);
+                            slide.pan.y = slide.pan.y.clamp(-max_pan.y, max_pan.y);
+                            if slide.zoom <= 1.0 {
+                                slide.pan = Vec2::ZERO;
                             }
                         }
-                        let max_pan = base * (slide.zoom - 1.0).max(0.0) * 0.5;
-                        slide.pan.x = slide.pan.x.clamp(-max_pan.x, max_pan.x);
-                        slide.pan.y = slide.pan.y.clamp(-max_pan.y, max_pan.y);
-                        if slide.zoom <= 1.0 {
-                            slide.pan = Vec2::ZERO;
-                        }
-                    }
-                    ui.painter().text(
-                        Pos2::new(screen.center().x, screen.bottom() - 24.0),
-                        Align2::CENTER_CENTER,
-                        item.title,
-                        FontId::proportional(16.0),
-                        Color32::WHITE,
-                    );
-                });
+                        ui.painter().text(
+                            Pos2::new(screen.center().x, screen.bottom() - 24.0),
+                            Align2::CENTER_CENTER,
+                            item.title,
+                            FontId::proportional(16.0),
+                            Color32::WHITE,
+                        );
+                    });
             });
         self.slide = (!close).then_some(slide);
         if group_step != 0 && !close {
