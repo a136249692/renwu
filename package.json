@@ -1,7 +1,7 @@
 {
   "name": "task-manager",
   "private": true,
-  "version": "1.0.43",
+  "version": "1.0.44",
   "scripts": {
     "dev": "cargo run -p glass-canvas-native",
     "build": "cargo build --release -p glass-canvas-native",

@@ -92,7 +92,7 @@ jobs:
           $tag = "${{ github.event.inputs.tag_name || github.ref_name }}"
           $version = "${{ steps.version.outputs.value }}"
           $installer = "${{ steps.package.outputs.installer }}"
-          $signature = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$installer.sig"))
+          $signature = (Get-Content "$installer.sig" -Raw).Trim()
           $manifest = [ordered]@{
             version = $version
             notes = "Task Manager $tag - pure Rust native GUI"

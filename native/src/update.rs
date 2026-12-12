@@ -195,14 +195,22 @@ fn download_file(url: &str, signature: &str) -> Result<std::path::PathBuf, Strin
 
 fn decode_manifest_text(value: &str) -> Result<String, String> {
     use base64::Engine;
-    let trimmed = value.trim();
-    if trimmed.contains('\n') || trimmed.starts_with("untrusted comment:") {
-        return Ok(trimmed.to_string());
+    let mut text = value.trim().to_string();
+    // Tauri 清单里的签名字段是 minisign 文本的 base64；历史清单里出现过二次编码，
+    // 这里逐层解开（最多 3 层），避免因此拒绝合法更新。
+    for _ in 0..3 {
+        if text.starts_with("untrusted comment:") {
+            break;
+        }
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(&text)
+            .map_err(|e| e.to_string())?;
+        text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
     }
-    base64::engine::general_purpose::STANDARD
-        .decode(trimmed)
-        .map_err(|e| e.to_string())
-        .and_then(|bytes| String::from_utf8(bytes).map_err(|e| e.to_string()))
+    if !text.starts_with("untrusted comment:") {
+        return Err("更新签名格式无效".into());
+    }
+    Ok(text.trim().to_string())
 }
 
 fn verify_download(data: &[u8], signature: &str, encoded_public_key: &str) -> Result<(), String> {
@@ -272,6 +280,9 @@ mod tests {
         let encoded_signature = base64::engine::general_purpose::STANDARD.encode(signature);
         assert!(verify_download(b"test", signature, &encoded_key).is_ok());
         assert!(verify_download(b"test", &encoded_signature, key).is_ok());
+        // 历史清单里签名被多包了一层 base64，也应能识别。
+        let double_encoded = base64::engine::general_purpose::STANDARD.encode(&encoded_signature);
+        assert!(verify_download(b"test", &double_encoded, key).is_ok());
     }
 
     #[test]
